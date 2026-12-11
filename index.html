@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A local, lightweight editor for SLA rubric CSV files.">
+  <title>SLA Playground</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="csv.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">S</span><div><h1>SLA Playground</h1><span class="subtitle">Rubric editor</span></div></div>
+    <div class="actions"><input type="file" id="file" accept=".csv,text/csv" hidden><button id="open">Import CSV</button><button id="download" class="primary" disabled>Export CSV ↓</button></div>
+  </header>
+  <main>
+    <section id="welcome" class="welcome">
+      <div class="welcome-icon" aria-hidden="true">↥</div>
+      <h2>Open your SLA rubric</h2>
+      <p>Drop a rubric CSV here or choose a file to start editing criteria and rating options.</p>
+      <button id="choose" class="primary">Choose CSV file</button>
+      <button id="new" class="quiet">Start a blank rubric</button>
+      <small>Files are processed locally in your browser.</small>
+    </section>
+    <section id="workspace" hidden>
+      <div class="document-bar">
+        <div class="file-info"><div id="filename" class="filename"></div><div id="summary" class="muted"></div></div>
+        <span id="status" class="status" role="status"></span>
+      </div>
+      <div class="toolbar">
+        <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search criteria, ratings, or descriptions…" aria-label="Search rubric"></label>
+        <div class="actions"><button id="expand">Edit all</button><button id="add" class="primary">+ Add criterion</button></div>
+      </div>
+      <p id="shown" class="muted results"></p>
+      <div id="cards" class="cards"></div>
+      <div id="empty" class="empty" hidden>No matching criteria. Try another search or add a criterion.</div>
+    </section>
+    <div id="error" class="error" role="alert" hidden></div>
+  </main>
+  <footer>SLA Playground · CSV stays on your device</footer>
+</body>
+</html>

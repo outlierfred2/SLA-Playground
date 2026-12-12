@@ -12,7 +12,7 @@ A zero-dependency, local-first rubric CSV editor and JSON comparison tool. Open 
 
 ## Compare JSON rubrics
 
-- Select **Compare JSON**, then upload a before and an after file. Both must have the same structure: a criteria array, an object containing `criteria`, or an object containing `rubric.criteria`.
+- Select **Compare JSON**, then upload or paste the before and after JSON (click **Use pasted JSON** for each pasted side). You can mix uploads and pasted input. Both must have the same structure: a criteria array, an object containing `criteria`, or an object containing `rubric.criteria`.
 - Criteria are matched by unique string IDs, so moving a criterion does not turn it into a deletion and addition. Changes are highlighted side by side; unchanged fields are hidden by default.
 - Choose **Keep before** or **Keep after** for each changed field, including the complete rating-options array. Added or removed criteria are selected as a whole. Metadata and relative criterion order changes can also be resolved.
 - Use the per-criterion or global buttons to resolve multiple changes at once. The unresolved-only filter helps locate remaining decisions.

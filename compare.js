@@ -26,20 +26,30 @@ function showComparisonMode() {
   error("");
   renderComparison();
 }
-async function loadJSON(side,file) {
+function updateJSONInput(side) {
+  const loaded=comparison.files[side], draft=$(side+"-paste").value;
+  const pending=!!draft.trim()&&draft!==loaded?.pastedText;
+  $(side+"-load-paste").disabled=!pending;
+  const status=loaded?((loaded.pastedText!==undefined?"Pasted JSON":loaded.name)+" · "+loaded.doc.ids.length+" criteria loaded"):"No JSON loaded";
+  $(side+"-name").textContent=status+(pending?" · pasted text not yet applied":"");
+  $("reset-comparison").hidden=!comparison.files.before&&!comparison.files.after&&!$("before-paste").value&&!$("after-paste").value;
+}
+async function loadJSON(side,file,pasted=false) {
   if(!file)return;
   if(comparisonDirty()&&!confirm("Replace this JSON and reset your current merge choices?"))return;
   const request=++comparison.loading[side];
   try {
-    const doc=J.parse(await file.text());
+    const text=await file.text();
+    const doc=J.parse(text);
     if(request!==comparison.loading[side])return;
-    const candidate={...comparison.files,[side]:{doc,name:file.name}};
+    const candidate={...comparison.files,[side]:{doc,name:file.name,pastedText:pasted?text:undefined}};
     const model=candidate.before&&candidate.after?J.compare(candidate.before.doc,candidate.after.doc):null;
     comparison.files=candidate;
     comparison.model=model;
     comparison.choices.clear();
     comparison.saved=null;
-    $(side+"-name").textContent=file.name+" · "+doc.ids.length+" criteria";
+    if(!pasted)$(side+"-paste").value="";
+    updateJSONInput(side);
     error("");
     renderComparison();
   } catch(e) {if(request===comparison.loading[side])error("Could not load "+side+" JSON: "+e.message);}
@@ -99,7 +109,7 @@ function renderDiffRow(r) {
 function renderComparison() {
   const model=comparison.model;
   $("diff-review").hidden=!model;
-  $("reset-comparison").hidden=!comparison.files.before&&!comparison.files.after;
+  $("reset-comparison").hidden=!comparison.files.before&&!comparison.files.after&&!$("before-paste").value&&!$("after-paste").value;
   updateProgress();
   if(!model)return;
   // Keep a keyboard user's focus on the same choice after re-rendering.
@@ -158,6 +168,12 @@ $("compare-mode").onclick=$("compare-welcome").onclick=showComparisonMode;
 $("csv-mode").onclick=showCSVMode;
 for(const side of ["before","after"]) {
   $(side+"-file").onchange=e=>{const file=e.target.files[0];e.target.value="";loadJSON(side,file);};
+  const paste=$(side+"-paste"), usePaste=$(side+"-load-paste");
+  paste.oninput=()=>updateJSONInput(side);
+  usePaste.onclick=()=>{
+    const text=paste.value;
+    if(text.trim())loadJSON(side,{name:side+".json",text:()=>text},true);
+  };
 }
 $("reset-comparison").onclick=()=>{
   if(comparisonDirty()&&!confirm("Start a new comparison and discard current merge choices?"))return;
@@ -165,7 +181,9 @@ $("reset-comparison").onclick=()=>{
   for(const side of ["before","after"]){
     comparison.loading[side]++;
     $(side+"-file").value="";
-    $(side+"-name").textContent="No file selected";
+    $(side+"-paste").value="";
+    $(side+"-load-paste").disabled=true;
+    $(side+"-name").textContent="No JSON loaded";
   }
   $("diff-search").value="";$("hide-unchanged").checked=true;$("pending-only").checked=false;
   error("");renderComparison();

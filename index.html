@@ -41,10 +41,24 @@
       <div id="empty" class="empty" hidden>No matching criteria. Try another search or add a criterion.</div>
     </section>
     <section id="comparison" hidden>
-      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Upload two JSON files, review the differences, and choose what to keep.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
+      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Upload or paste your before and after JSON, then choose which changes to keep.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
       <div class="diff-columns upload-grid">
-        <label class="upload-card"><strong>Before</strong><span class="muted">Original rubric JSON</span><input id="before-file" type="file" accept=".json,application/json"><span id="before-name" class="file-label">No file selected</span></label>
-        <label class="upload-card"><strong>After</strong><span class="muted">Updated rubric JSON</span><input id="after-file" type="file" accept=".json,application/json"><span id="after-name" class="file-label">No file selected</span></label>
+        <section class="upload-card" aria-label="Before JSON">
+          <strong>Before</strong><span class="muted">Original rubric JSON</span>
+          <input id="before-file" type="file" accept=".json,application/json" aria-label="Upload before JSON">
+          <span class="paste-divider">or paste JSON</span>
+          <textarea id="before-paste" class="json-paste" rows="5" placeholder="Paste before JSON here…" aria-label="Paste before JSON" spellcheck="false"></textarea>
+          <button id="before-load-paste" class="small paste-load" type="button" disabled>Use pasted JSON</button>
+          <span id="before-name" class="file-label" role="status">No JSON loaded</span>
+        </section>
+        <section class="upload-card" aria-label="After JSON">
+          <strong>After</strong><span class="muted">Updated rubric JSON</span>
+          <input id="after-file" type="file" accept=".json,application/json" aria-label="Upload after JSON">
+          <span class="paste-divider">or paste JSON</span>
+          <textarea id="after-paste" class="json-paste" rows="5" placeholder="Paste after JSON here…" aria-label="Paste after JSON" spellcheck="false"></textarea>
+          <button id="after-load-paste" class="small paste-load" type="button" disabled>Use pasted JSON</button>
+          <span id="after-name" class="file-label" role="status">No JSON loaded</span>
+        </section>
       </div>
       <div id="diff-review" hidden>
         <div class="diff-toolbar">

@@ -44,7 +44,7 @@
       <div id="empty" class="empty" hidden>No matching criteria. Try another search or add a criterion.</div>
     </section>
     <section id="comparison" hidden>
-      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Paste or drop JSON on either side. The comparison updates automatically.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
+      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Paste or drop JSON on either side. The comparison updates automatically. Keep all after, then use Edit after on any field to make your own fixes.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
       <div class="diff-columns upload-grid">
         <section class="upload-card" id="before-card" aria-label="Before JSON">
           <div class="json-input-heading"><div><strong>Before</strong><div class="muted">Original rubric JSON</div></div><button id="before-clear" class="small quiet" type="button" hidden>Clear</button></div>
@@ -69,7 +69,7 @@
       <div id="diff-review" hidden>
         <div class="diff-toolbar">
           <div><strong id="diff-progress" role="status"></strong><div id="diff-summary" class="muted"></div></div>
-          <div class="actions"><button id="keep-all-before">Keep all before</button><button id="keep-all-after">Keep all after</button><button id="clear-choices" class="quiet">Reset choices</button></div>
+          <div class="actions"><button id="keep-all-before" title="Keep Before for all changes except custom edits">Keep all before</button><button id="keep-all-after" title="Keep After for all changes except custom edits">Keep all after</button><button id="clear-choices" class="quiet">Reset choices</button></div>
         </div>
         <div class="toolbar diff-filters">
           <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="diff-search" type="search" placeholder="Search criteria or fields…" aria-label="Search comparison"></label>
@@ -81,6 +81,14 @@
         <div id="diff-empty" class="empty" hidden></div>
       </div>
     </section>
+    <dialog id="custom-edit-dialog" class="custom-edit-dialog" aria-labelledby="custom-edit-title">
+      <form id="custom-edit-form">
+        <header class="custom-edit-header"><h2 id="custom-edit-title"></h2><p id="custom-edit-source" class="muted"></p></header>
+        <div id="custom-edit-fields" class="custom-edit-fields"></div>
+        <div id="custom-edit-error" class="error" role="alert" hidden></div>
+        <footer class="custom-edit-footer"><button id="custom-edit-cancel" type="button">Cancel</button><button class="primary" type="submit">Apply custom edit</button></footer>
+      </form>
+    </dialog>
     <section id="converter" hidden>
       <div class="document-bar"><div><h2 class="compare-title">JSON to CSV Converter</h2><p class="muted">Convert SLA rubrics in either direction. Paste, upload, or drop a file to get started.</p></div></div>
       <div class="converter-directions" role="group" aria-label="Conversion direction">

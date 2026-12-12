@@ -69,3 +69,29 @@ test('keeps only decisions whose field and both values remain unchanged after ed
   assert.equal(kept.has(next.changes.find(r=>r.key==='questionText').id),false);
   assert.equal(kept.has(next.changes.find(r=>r.key==='extra').id),false);
 });
+test('merges custom fields and unchanged fields without mutating either original',()=>{
+  const model=compare([{id:'a',title:'Old',questionText:'Same',answerOptions:[{text:'Old',score:2}]}],[{id:'a',title:'New',questionText:'Same',answerOptions:[{text:'New',score:3}]}]);
+  const choices=chooseAll(model,'after');
+  const rows=model.groups.find(g=>g.id==='a').rows;
+  const set=(key,value)=>{const row=rows.find(r=>r.key===key);choices.set(row.id,J.customChoice(row,value));};
+  set('questionText','My question');set('answerOptions',[{text:'My wording',score:5}]);
+  assert.deepEqual(J.merge(model,choices),[{id:'a',title:'New',questionText:'My question',answerOptions:[{text:'My wording',score:5}]}]);
+  assert.equal(model.after.data[0].questionText,'Same');
+  assert.equal(model.after.data[0].answerOptions[0].text,'New');
+  assert.equal(J.carryChoices(model,compare(model.before.data,model.after.data),choices).size,3);
+});
+test('custom whole criteria retain IDs and can restore an edited removed criterion',()=>{
+  const model=compare([{id:'old',title:'Old'}],[{id:'new',title:'New'}]);
+  const choices=chooseAll(model,'after');
+  for(const row of model.changes){
+    const source=row.after===J.MISSING?row.before:row.after;
+    choices.set(row.id,J.customChoice(row,{...source,title:'Edited '+source.title}));
+    assert.throws(()=>J.customChoice(row,{id:'different'}),/original criterion ID/);
+  }
+  assert.deepEqual(J.merge(model,choices),[{id:'new',title:'Edited New'},{id:'old',title:'Edited Old'}]);
+});
+test('invalid custom rating arrays and custom order choices are rejected',()=>{
+  const model=compare([{id:'a',answerOptions:[]},{id:'b'}],[{id:'b'},{id:'a',answerOptions:[{text:'New'}]}]);
+  assert.throws(()=>J.customChoice(model.changes.find(r=>r.key==='answerOptions'),['bad']),/array of objects/);
+  assert.throws(()=>J.customChoice(model.groups.find(g=>g.kind==='order').rows[0],['a','b']),/criterion order/);
+});

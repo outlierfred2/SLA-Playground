@@ -45,17 +45,31 @@
     }
     return {before,after,groups,changes:groups.flatMap(g=>g.rows.filter(r=>r.changed))};
   }
+  const isCustom = choice => object(choice) && choice.kind === "custom" && Object.hasOwn(choice,"value");
+  function customChoice(row,value) {
+    // Whole-criterion edits must retain the identity used to align and order rows.
+    if (row.label==="Entire criterion" && row.key===undefined) {
+      const original=row.after===MISSING?row.before:row.after;
+      if(!object(value)||value.id!==original.id)throw new Error("Keep the original criterion ID ("+original.id+").");
+    }
+    if(row.key===undefined&&row.label==="Order of shared criteria")throw new Error("Choose Before or After for the criterion order.");
+    if(row.key==="answerOptions"&&(!Array.isArray(value)||value.some(option=>!object(option))))throw new Error("Rating options must be an array of objects.");
+    return {kind:"custom",value:JSON.parse(JSON.stringify(value))};
+  }
   // Preserve a decision only if it still applies to the same field and identical pair of values.
   function carryChoices(previous,next,choices) {
-    const old=new Map((previous?.changes||[]).map(r=>[r.id,r]));
-    return new Map(next.changes.filter(r=>{
+    const old=new Map((previous?.groups||[]).flatMap(g=>g.rows).map(r=>[r.id,r]));
+    return new Map(next.groups.flatMap(g=>g.rows).filter(r=>{
       const prior=old.get(r.id);
-      return prior&&choices.has(r.id)&&equal(prior.before,r.before)&&equal(prior.after,r.after);
+      return prior&&choices.has(r.id)&&(r.changed||isCustom(choices.get(r.id)))&&equal(prior.before,r.before)&&equal(prior.after,r.after);
     }).map(r=>[r.id,choices.get(r.id)]));
   }
   function merge(model,choices) {
-    if(model.changes.some(r=>!["before","after"].includes(choices.get(r.id)))) throw new Error("Choose a side for every change before exporting.");
-    const choose=r=>r[choices.get(r.id)||"before"];
+    if(model.changes.some(r=>!["before","after"].includes(choices.get(r.id))&&!isCustom(choices.get(r.id)))) throw new Error("Choose a side or edit every change before exporting.");
+    const choose=r=>{
+      const choice=choices.get(r.id);
+      return isCustom(choice)?customChoice(r,choice.value).value:r[choice||"before"];
+    };
     const makeFields=rows=>Object.fromEntries(rows.map(r=>[r.key,choose(r)]).filter(([,v])=>v!==MISSING));
     const selected=new Map();
     for(const g of model.groups) {
@@ -67,6 +81,7 @@
     }
     const orderGroup=model.groups.find(g=>g.kind==="order");
     const baseSide=orderGroup?choices.get(orderGroup.rows[0].id):"after";
+    if(!["before","after"].includes(baseSide))throw new Error("Choose Before or After for the criterion order.");
     const base=model[baseSide].ids, other=model[baseSide==="before"?"after":"before"].ids;
     const order=base.filter(id=>selected.has(id));
     // Insert retained IDs absent from the primary ordering near their original neighbors.
@@ -104,6 +119,6 @@
     }
     return [left,right];
   }
-  const api={MISSING,parse,compare,carryChoices,merge,display,diffText};
+  const api={MISSING,parse,compare,carryChoices,merge,display,diffText,isCustom,customChoice};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RubricJSONDiff=api;
 })(globalThis);

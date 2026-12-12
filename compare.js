@@ -116,28 +116,104 @@ async function loadJSON(side,file) {
 }
 const labels={title:"Component / title",questionText:"Question",questionDescription:"Description",answerOptions:"Rating options",errorCategories:"Error categories",useAllSteps:"All steps applicable",useAllErrorCategories:"Use all error categories",repeatForRubricContext:"Repeat for rubric context",defaultScore:"Default score",fromBankId:"Bank ID"};
 const fieldLabel=key=>Object.hasOwn(labels,key)?labels[key]:key;
-function selectChoices(rows,side) {
+function selectChoices(rows,side,preserveCustom=false) {
   if(comparison.stale)return;
-  for(const r of rows)if(r.changed)comparison.choices.set(r.id,side);
+  for(const r of rows){
+    if(preserveCustom&&J.isCustom(comparison.choices.get(r.id)))continue;
+    if(r.changed)comparison.choices.set(r.id,side);
+    else comparison.choices.delete(r.id);
+  }
   renderComparison();
 }
 function updateProgress() {
   const model=comparison.model;
-  const total=model?.changes.length||0, resolved=comparison.choices.size;
-  $("diff-progress").textContent=resolved+" of "+total+" changes resolved";
+  const total=model?.changes.length||0, resolved=model?.changes.filter(r=>comparison.choices.has(r.id)).length||0;
+  const custom=[...comparison.choices.values()].filter(J.isCustom).length;
+  $("diff-progress").textContent=resolved+" of "+total+" changes resolved"+(custom?" · "+custom+" custom "+(custom===1?"edit":"edits"):"");
   const groups=model?.groups||[];
   const count=kind=>groups.filter(g=>g.kind===kind).length;
   $("diff-summary").textContent=count("added")+" added · "+count("removed")+" removed · "+groups.filter(g=>g.kind==="criterion"&&g.rows.some(r=>r.changed)).length+" modified criteria";
   $("merge-download").disabled=$("merge-csv-download").disabled=comparison.stale||!model||resolved!==total;
-  $("clear-choices").disabled=!resolved;
+  $("clear-choices").disabled=!comparison.choices.size;
   $("keep-all-before").disabled=$("keep-all-after").disabled=!total;
 }
+// A custom result is independent of both input files and counts as a resolved decision.
+function saveCustomChoice(r,value) {
+  if(comparison.stale||!comparison.model?.groups.some(g=>g.rows.includes(r)))throw new Error("The comparison changed. Reopen the editor and try again.");
+  comparison.choices.set(r.id,J.customChoice(r,value));
+}
+function editValueEditor(value,container,label,key) {
+  const wrap=el("label","field full");
+  wrap.append(el("span","field-label",label));
+  // Ordinary text is edited as text, without JSON quoting or escape sequences.
+  if(typeof value==="string"){
+    const input=el("textarea");
+    input.rows=Math.min(20,Math.max(3,value.split(/\r?\n/).length+Math.ceil(value.length/100)));
+    input.value=value;wrap.append(input);container.append(wrap);
+    return ()=>input.value;
+  }
+  if(key==="answerOptions"&&Array.isArray(value)&&value.every(option=>option&&typeof option==="object"&&!Array.isArray(option))){
+    container.append(el("h3","section-heading","Rating options"));
+    const fields=value.map((option,i)=>{
+      const card=el("div","edit-option");
+      card.append(el("div","option-heading","Option "+(i+1)));
+      const readers=Object.entries(option).map(([k,v])=>[k,editValueEditor(v,card,k==="text"?"Rating text":k==="score"?"Score":fieldLabel(k),k)]);
+      container.append(card);
+      return ()=>Object.fromEntries(readers.map(([k,read])=>[k,read()]));
+    });
+    return ()=>fields.map(read=>read());
+  }
+  if(key==="entireCriterion"&&value&&typeof value==="object"&&!Array.isArray(value)){
+    container.append(el("p","muted","Criterion ID: "+value.id+" (preserved)"));
+    const fields=Object.entries(value).filter(([k])=>k!=="id").map(([k,v])=>[k,editValueEditor(v,container,fieldLabel(k),k)]);
+    return ()=>({id:value.id,...Object.fromEntries(fields.map(([k,read])=>[k,read()]))});
+  }
+  const input=el(typeof value==="number"||typeof value==="boolean"?"input":"textarea");
+  input.value=JSON.stringify(value,null,2);
+  if(input.tagName==="TEXTAREA"){input.rows=Math.min(14,Math.max(3,input.value.split("\n").length));input.classList.add("custom-json");}
+  if(typeof value==="number")input.inputMode="decimal";
+  wrap.append(input);container.append(wrap);
+  return ()=>{
+    let next;
+    try{next=JSON.parse(input.value);}catch{throw new Error(label+" must be valid JSON.");}
+    if(value!==null&&(typeof next!==typeof value||Array.isArray(next)!==Array.isArray(value)||next===null))throw new Error(label+" must retain its original value type.");
+    return next;
+  };
+}
+let activeCustomEditor=null;
+function openCustomEditor(r) {
+  if(comparison.stale)return;
+  const choice=comparison.choices.get(r.id), dialog=$("custom-edit-dialog"), body=$("custom-edit-fields");
+  // Start with After, or reopen the user's previous custom value.
+  const base=J.isCustom(choice)?choice.value:r.after===J.MISSING?r.before:r.after;
+  $("custom-edit-title").textContent="Edit "+fieldLabel(r.label);
+  $("custom-edit-source").textContent=J.isCustom(choice)?"Editing your custom result.":r.after===J.MISSING?"Starting from Before (After removed this field).":"Starting from After. The original inputs will not change.";
+  body.replaceChildren();
+  $("custom-edit-error").hidden=true;
+  const read=editValueEditor(base,body,fieldLabel(r.label),r.key??"entireCriterion");
+  activeCustomEditor={r,read};
+  dialog.showModal();
+  body.querySelector("textarea,input,select")?.focus();
+}
+$("custom-edit-form").onsubmit=e=>{
+  e.preventDefault();
+  try{
+    if(!activeCustomEditor)return;
+    saveCustomChoice(activeCustomEditor.r,activeCustomEditor.read());
+    $("custom-edit-dialog").close();
+    renderComparison();
+  }catch(err){
+    $("custom-edit-error").textContent=err.message;$("custom-edit-error").hidden=false;
+  }
+};
+$("custom-edit-cancel").onclick=()=>$("custom-edit-dialog").close();
+$("custom-edit-dialog").addEventListener("close",()=>{activeCustomEditor=null;});
 function renderDiffRow(r) {
   const row=el("section","diff-row");
-  const selected=comparison.choices.get(r.id);
+  const selected=comparison.choices.get(r.id), custom=J.isCustom(selected);
   const header=el("div","diff-field-header");
   header.append(el("h3","diff-field-label",fieldLabel(r.label)));
-  if(r.changed)header.append(el("span","diff-state "+(selected?"resolved":""),selected?"Keeping "+selected:"Unresolved"));
+  if(r.changed||custom)header.append(el("span","diff-state "+(selected?"resolved":""),custom?"Custom edit":selected?"Keeping "+selected:"Unresolved"));
   row.append(header);
   const cols=el("div","diff-columns");
   const values=[r.before,r.after];
@@ -151,11 +227,17 @@ function renderDiffRow(r) {
     const bar=el("div","diff-pane-bar");
     const sideName=side==="before"?"Before":"After";
     bar.append(el("span","pane-label",missing?sideName+" · not present":sideName));
-    if(r.changed){
+    if(r.changed||custom){
       const keep=button(selected===side?"✓ Keeping "+side:("Keep "+side),"small keep-button",()=>selectChoices([r],side));
       keep.setAttribute("aria-pressed",String(selected===side));
       keep.setAttribute("aria-label","Keep "+side+" for "+fieldLabel(r.label));
       bar.append(keep);
+    }
+    if(side==="after"&&!(r.key===undefined&&r.label==="Order of shared criteria")){
+      const edit=button(custom?"Edit custom result":missing?"Edit from before":"Edit after","small custom-edit-button",()=>openCustomEditor(r));
+      edit.setAttribute("aria-label","Edit result for "+fieldLabel(r.label));
+      edit.dataset.focusKey=JSON.stringify([r.id,"edit"]);
+      bar.append(edit);
     }
     pane.append(bar);
     const content=el("div","diff-value"+(missing?" missing":""));
@@ -165,7 +247,13 @@ function renderDiffRow(r) {
     pane.append(content);
     cols.append(pane);
   }
-  row.append(cols);return row;
+  row.append(cols);
+  if(custom){
+    const result=el("div","custom-result");
+    result.append(el("strong","pane-label","✓ Custom result · included in export"),el("div","diff-value",J.display(selected.value)||"(empty string)"));
+    row.append(result);
+  }
+  return row;
 }
 function renderComparison() {
   const model=comparison.model;
@@ -177,9 +265,9 @@ function renderComparison() {
   const cards=$("diff-cards");cards.replaceChildren();
   const q=$("diff-search").value.trim().toLowerCase();
   const hide=$("hide-unchanged").checked,pending=$("pending-only").checked;
-  const matches=(g,r)=>!q||[g.title,g.id,r.label,J.display(r.before),J.display(r.after)].some(v=>String(v).toLowerCase().includes(q));
+  const matches=(g,r)=>!q||[g.title,g.id,r.label,J.display(r.before),J.display(r.after),J.isCustom(comparison.choices.get(r.id))?J.display(comparison.choices.get(r.id).value):""].some(v=>String(v).toLowerCase().includes(q));
   for(const g of model.groups){
-    const rows=g.rows.filter(r=>(!hide||r.changed)&&(!pending||(r.changed&&!comparison.choices.has(r.id)))&&matches(g,r));
+    const rows=g.rows.filter(r=>(!hide||r.changed||J.isCustom(comparison.choices.get(r.id)))&&(!pending||(r.changed&&!comparison.choices.has(r.id)))&&matches(g,r));
     if(!rows.length)continue;
     const card=el("article","criterion diff-card");
     const header=el("div","criterion-header");
@@ -194,7 +282,7 @@ function renderComparison() {
     if(changed.length>1){
       const actions=el("div","actions");
       for(const side of ["before","after"]){
-        const keep=button("Keep "+side+" for all","small",()=>selectChoices(changed,side));
+        const keep=button("Keep "+side+" for all","small",()=>selectChoices(changed,side,true));
         keep.classList.toggle("group-selected",changed.every(r=>comparison.choices.get(r.id)===side));
         keep.dataset.focusKey=JSON.stringify([g.kind,g.id,side]);
         actions.append(keep);
@@ -249,7 +337,7 @@ for(const side of sides) {
   });
 }
 $("reset-comparison").onclick=()=>{
-  if(comparisonDirty()&&!confirm("Start a new comparison and discard current merge choices?"))return;
+  if(comparisonDirty()&&!confirm("Start a new comparison and discard current merge choices and custom edits?"))return;
   comparison.model=null;comparison.choices.clear();comparison.saved=null;
   for(const side of sides){
     clearTimeout(comparison.inputs[side].timer);
@@ -262,9 +350,9 @@ $("reset-comparison").onclick=()=>{
   $("diff-search").value="";$("hide-unchanged").checked=true;$("pending-only").checked=false;
   error("");refreshComparison();
 };
-$("keep-all-before").onclick=()=>selectChoices(comparison.model.changes,"before");
-$("keep-all-after").onclick=()=>selectChoices(comparison.model.changes,"after");
-$("clear-choices").onclick=()=>{comparison.choices.clear();renderComparison();};
+$("keep-all-before").onclick=()=>selectChoices(comparison.model.changes,"before",true);
+$("keep-all-after").onclick=()=>selectChoices(comparison.model.changes,"after",true);
+$("clear-choices").onclick=()=>{if([...comparison.choices.values()].some(J.isCustom)&&!confirm("Reset all choices, including custom edits?"))return;comparison.choices.clear();renderComparison();};
 $("hide-unchanged").onchange=$("pending-only").onchange=$("diff-search").oninput=renderComparison;
 $("merge-download").onclick=()=>exportMerged("json");
 $("merge-csv-download").onclick=()=>exportMerged("csv");

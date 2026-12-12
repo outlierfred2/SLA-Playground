@@ -1,0 +1,62 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const J = require('../json-diff.js');
+const parse = data => J.parse(JSON.stringify(data));
+const compare = (a,b) => J.compare(parse(a),parse(b));
+const chooseAll = (model,side) => new Map(model.changes.map(r=>[r.id,side]));
+const a = {criteria:[
+  {id:'a',title:'First',questionText:'Original',answerOptions:[{text:'Pass',score:5}],unknown:{x:true}},
+  {id:'b',title:'Second',required:true},
+  {id:'c',title:'Third'}
+],settings:{enabled:false}};
+const b = {criteria:[
+  {id:'c',title:'Third'},
+  {id:'new',title:'Added'},
+  {id:'a',title:'First renamed',questionText:'Updated',answerOptions:[{text:'Pass',score:3}],unknown:{x:true}}
+],settings:{enabled:true},source:'new'};
+test('aligns criteria by ID and independently resolves changed fields, additions, removals and metadata',()=>{
+  const model=compare(a,b);
+  assert.equal(model.groups.find(g=>g.id==='b').kind,'removed');
+  assert.equal(model.groups.find(g=>g.id==='new').kind,'added');
+  const group=model.groups.find(g=>g.id==='a');
+  assert.deepEqual(group.rows.filter(r=>r.changed).map(r=>r.key),['title','questionText','answerOptions']);
+  const choices=chooseAll(model,'after');
+  choices.set(group.rows.find(r=>r.key==='questionText').id,'before');
+  choices.set(model.groups.find(g=>g.id==='b').rows[0].id,'before');
+  const merged=J.merge(model,choices);
+  assert.deepEqual(merged.criteria.map(c=>c.id),['b','c','new','a']);
+  assert.deepEqual(merged.criteria.at(-1),{...b.criteria.at(-1),questionText:'Original'});
+  assert.deepEqual(merged.settings,b.settings);
+  assert.equal(a.criteria[0].title,'First');
+});
+test('all-before and all-after reconstruct their respective documents',()=>{
+  for(const [left,right] of [[a,b],[a,{criteria:[a.criteria[1],{id:'d'},a.criteria[2]],settings:{enabled:false}}],[a,{criteria:[{id:'other'}]}],[[],[{id:'new'}]]]){
+    const model=compare(left,right);
+    assert.deepEqual(J.merge(model,chooseAll(model,'before')),left);
+    assert.deepEqual(J.merge(model,chooseAll(model,'after')),right);
+  }
+});
+test('rejects unresolved decisions and preserves null, absent fields and nested wrappers',()=>{
+  const model=compare({rubric:{criteria:[{id:'a',value:null}],extra:true},source:{x:2}}, {rubric:{criteria:[{id:'a',enabled:false}]},source:{x:3}});
+  assert.throws(()=>J.merge(model,new Map()),/every change/);
+  assert.deepEqual(J.merge(model,chooseAll(model,'after')),model.after.data);
+  assert.deepEqual(J.merge(model,chooseAll(model,'before')),model.before.data);
+});
+test('object key ordering does not create false changes, but rating order does',()=>{
+  const model=compare([{id:'a',data:{x:1,y:2},answerOptions:[1,2]}],[{id:'a',data:{y:2,x:1},answerOptions:[2,1]}]);
+  assert.deepEqual(model.changes.map(r=>r.key),['answerOptions']);
+});
+test('validates format and criterion IDs, supports empty criteria and BOM',()=>{
+  assert.throws(()=>J.parse('{}'),/criteria/);
+  assert.throws(()=>parse([{}]),/nonblank/);
+  assert.throws(()=>parse([{id:'x'},{id:'x'}]),/Duplicate/);
+  assert.throws(()=>compare([],{criteria:[]}),/same JSON/);
+  assert.equal(J.parse('\uFEFF{"criteria":[]}').ids.length,0);
+});
+test('diff highlights edits without losing either side or highlighting unchanged suffix',()=>{
+  const [left,right]=J.diffText('An old sentence.\nTables: keep this text.','A new sentence.\nTables: keep this text.');
+  assert.equal(left.map(p=>p.text).join(''),'An old sentence.\nTables: keep this text.');
+  assert.equal(right.map(p=>p.text).join(''),'A new sentence.\nTables: keep this text.');
+  assert.ok(left.some(p=>!p.changed&&p.text.includes('Tables: keep this text.')));
+  assert.ok(right.some(p=>p.changed&&p.text.includes('new')));
+});

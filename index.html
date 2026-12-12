@@ -3,17 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A local, lightweight editor for SLA rubric CSV files.">
+  <meta name="description" content="A local, lightweight rubric editor and JSON comparison tool.">
   <title>SLA Playground</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="csv.js" defer></script>
+  <script src="json-diff.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="compare.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-icon" aria-hidden="true">S</span><div><h1>SLA Playground</h1><span class="subtitle">Rubric editor</span></div></div>
-    <div class="actions"><input type="file" id="file" accept=".csv,text/csv" hidden><button id="open">Import CSV</button><button id="download" class="primary" disabled>Export CSV ↓</button></div>
+    <div class="actions"><input type="file" id="file" accept=".csv,text/csv" hidden><button id="open">Import CSV</button><button id="compare-mode">Compare JSON</button><button id="csv-mode" hidden>CSV editor</button><button id="download" class="primary" disabled>Export CSV ↓</button><button id="merge-download" class="primary" hidden disabled>Export merged JSON ↓</button></div>
   </header>
   <main>
     <section id="welcome" class="welcome">
@@ -22,6 +24,7 @@
       <p>Drop a rubric CSV here or choose a file to start editing criteria and rating options.</p>
       <button id="choose" class="primary">Choose CSV file</button>
       <button id="new" class="quiet">Start a blank rubric</button>
+      <button id="compare-welcome">Compare before &amp; after JSON</button>
       <small>Files are processed locally in your browser.</small>
     </section>
     <section id="workspace" hidden>
@@ -37,8 +40,29 @@
       <div id="cards" class="cards"></div>
       <div id="empty" class="empty" hidden>No matching criteria. Try another search or add a criterion.</div>
     </section>
+    <section id="comparison" hidden>
+      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Upload two JSON files, review the differences, and choose what to keep.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
+      <div class="diff-columns upload-grid">
+        <label class="upload-card"><strong>Before</strong><span class="muted">Original rubric JSON</span><input id="before-file" type="file" accept=".json,application/json"><span id="before-name" class="file-label">No file selected</span></label>
+        <label class="upload-card"><strong>After</strong><span class="muted">Updated rubric JSON</span><input id="after-file" type="file" accept=".json,application/json"><span id="after-name" class="file-label">No file selected</span></label>
+      </div>
+      <div id="diff-review" hidden>
+        <div class="diff-toolbar">
+          <div><strong id="diff-progress" role="status"></strong><div id="diff-summary" class="muted"></div></div>
+          <div class="actions"><button id="keep-all-before">Keep all before</button><button id="keep-all-after">Keep all after</button><button id="clear-choices" class="quiet">Reset choices</button></div>
+        </div>
+        <div class="toolbar diff-filters">
+          <label class="search-wrap"><span aria-hidden="true">⌕</span><input id="diff-search" type="search" placeholder="Search criteria or fields…" aria-label="Search comparison"></label>
+          <label class="check-label"><input type="checkbox" id="hide-unchanged" checked> Hide unchanged</label>
+          <label class="check-label"><input type="checkbox" id="pending-only"> Unresolved only</label>
+        </div>
+        <div class="diff-columns diff-headings"><strong>Before · original</strong><strong>After · updated</strong></div>
+        <div id="diff-cards" class="cards"></div>
+        <div id="diff-empty" class="empty" hidden></div>
+      </div>
+    </section>
     <div id="error" class="error" role="alert" hidden></div>
   </main>
-  <footer>SLA Playground · CSV stays on your device</footer>
+  <footer>SLA Playground · Files stay on your device</footer>
 </body>
 </html>

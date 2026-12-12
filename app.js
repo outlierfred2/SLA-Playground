@@ -28,6 +28,7 @@ function summary() {
   $("status").classList.toggle("dirty",!!dirty());
 }
 function start(doc,name) {
+  if (typeof showCSVMode === "function") showCSVMode();
   state.doc=doc; state.name=name; state.editing.clear(); state.saved=snapshot();
   $("welcome").hidden=true; $("workspace").hidden=false;
   $("download").disabled=false; $("filename").textContent=name; $("search").value="";
@@ -92,7 +93,9 @@ function preview(g,card) {
     const details=[...categories];
     if(bool(val(r,"answerOptionRequiresJustification"))) details.push("Justification required");
     if(details.length) body.append(el("div","option-meta",details.join(" · ")));
-    option.append(body,el("span","score",val(r,"answerOptionScore")||"—"));
+    const score = val(r,"answerOptionScore");
+    const scoreClass = ({"2":"fail","3":"nonfail","5":"pass"})[score.trim()] || "";
+    option.append(body,el("span","score "+scoreClass,score||"—"));
     options.append(option);
   }
   card.append(options);
@@ -176,7 +179,7 @@ $("expand").onclick=()=>{
   for(const g of visible)collapse?state.editing.delete(g):state.editing.add(g);
   render();
 };
-document.addEventListener("dragover",e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();$("welcome").classList.add("dragging");}});
+document.addEventListener("dragover",e=>{if($("comparison").hidden && e.dataTransfer.types.includes("Files")){e.preventDefault();$("welcome").classList.add("dragging");}});
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget)$("welcome").classList.remove("dragging");});
-document.addEventListener("drop",e=>{if(e.dataTransfer.files.length){e.preventDefault();$("welcome").classList.remove("dragging");importFile(e.dataTransfer.files[0]);}});
+document.addEventListener("drop",e=>{if(!$("comparison").hidden){if(e.dataTransfer.files.length)e.preventDefault();return;}if(e.dataTransfer.files.length){e.preventDefault();$("welcome").classList.remove("dragging");importFile(e.dataTransfer.files[0]);}});
 window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});

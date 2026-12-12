@@ -39,9 +39,13 @@ test('pasting both sides compares automatically, without a load button',()=>{
   assert.equal(h.run('comparison.model.changes.length'),1);
   assert.equal(h.$('before-name').dataset.state,'ready');
   assert.equal(h.$('after-name').dataset.state,'ready');
+  assert.equal(h.$('merge-download').disabled,false);
+  assert.equal(h.$('merge-csv-download').disabled,false);
+  assert.equal(h.$('diff-export-default').hidden,false);
   h.$('keep-all-after').onclick();
   assert.equal(h.$('merge-download').disabled,false);
   assert.equal(h.$('merge-csv-download').disabled,false);
+  assert.equal(h.$('diff-export-default').hidden,true);
 });
 test('invalid drafts block stale exports and retain unaffected choices after correction',()=>{
   const h=harness();
@@ -56,27 +60,30 @@ test('invalid drafts block stale exports and retain unaffected choices after cor
   h.paste('after',raw('New','C'));h.flush();
   assert.equal(h.run('comparison.choices.size'),1);
   assert.equal(h.run('comparison.model.changes.length'),2);
-  assert.equal(h.$('merge-download').disabled,true);
-  assert.equal(h.$('merge-csv-download').disabled,true);
+  assert.equal(h.$('merge-download').disabled,false);
+  assert.equal(h.$('merge-csv-download').disabled,false);
 });
-test('both export buttons download the resolved merge, not either original input',async()=>{
+test('both export buttons support zero and partial approvals without resolving pending choices',async()=>{
   const h=harness();
   h.$('compare-mode').onclick();
   assert.equal(h.$('merge-csv-download').hidden,false);
   h.paste('before',raw('Old','A'));h.paste('after',raw('New','B'));h.flush();
-  h.run('selectChoices([comparison.model.changes.find(r=>r.key==="title")],"before")');
-  h.$('merge-csv-download').onclick();
-  assert.equal(h.downloads.length,0);
+  h.$('merge-csv-download').onclick();h.$('merge-download').onclick();
+  assert.deepEqual(C.readRubric(await h.downloads[0].blob.text()).groups[0].rows[0].slice(0,3),['a','Old','A']);
+  assert.deepEqual(JSON.parse(await h.downloads[1].blob.text()),[{id:'a',title:'Old',questionText:'A'}]);
+  assert.equal(h.run('comparison.choices.size'),0);
   h.run('selectChoices([comparison.model.changes.find(r=>r.key==="questionText")],"after")');
   h.$('merge-csv-download').onclick();h.$('merge-download').onclick();
-  assert.deepEqual(h.downloads.map(d=>d.name),['after-merged.csv','after-merged.json']);
-  assert.equal(h.downloads[0].blob.type,'text/csv;charset=utf-8');
-  const doc=C.readRubric(await h.downloads[0].blob.text());
+  assert.deepEqual(h.downloads.map(d=>d.name),['after-merged.csv','after-merged.json','after-merged.csv','after-merged.json']);
+  assert.equal(h.downloads[2].blob.type,'text/csv;charset=utf-8');
+  const doc=C.readRubric(await h.downloads[2].blob.text());
   assert.deepEqual(doc.groups[0].rows[0].slice(0,3),['a','Old','B']);
-  assert.deepEqual(JSON.parse(await h.downloads[1].blob.text()),[{id:'a',title:'Old',questionText:'B'}]);
+  assert.deepEqual(JSON.parse(await h.downloads[3].blob.text()),[{id:'a',title:'Old',questionText:'B'}]);
+  assert.equal(h.run('comparison.choices.size'),1);
+  assert.equal(h.$('diff-progress').textContent,'1 of 2 changes resolved');
   h.paste('after','{');
   h.$('merge-csv-download').onclick();
-  assert.equal(h.downloads.length,2);
+  assert.equal(h.downloads.length,4);
   h.$('csv-mode').onclick();
   assert.equal(h.$('merge-csv-download').hidden,true);
 });

@@ -65,7 +65,8 @@
     }).map(r=>[r.id,choices.get(r.id)]));
   }
   function merge(model,choices) {
-    if(model.changes.some(r=>!["before","after"].includes(choices.get(r.id))&&!isCustom(choices.get(r.id)))) throw new Error("Choose a side or edit every change before exporting.");
+    if(model.changes.some(r=>choices.has(r.id)&&!["before","after"].includes(choices.get(r.id))&&!isCustom(choices.get(r.id)))) throw new Error("Invalid merge decision.");
+    // Unresolved changes use Before without recording an approval.
     const choose=r=>{
       const choice=choices.get(r.id);
       return isCustom(choice)?customChoice(r,choice.value).value:r[choice||"before"];
@@ -80,7 +81,7 @@
       }
     }
     const orderGroup=model.groups.find(g=>g.kind==="order");
-    const baseSide=orderGroup?choices.get(orderGroup.rows[0].id):"after";
+    const baseSide=orderGroup?(choices.get(orderGroup.rows[0].id)??"before"):"after";
     if(!["before","after"].includes(baseSide))throw new Error("Choose Before or After for the criterion order.");
     const base=model[baseSide].ids, other=model[baseSide==="before"?"after":"before"].ids;
     const order=base.filter(id=>selected.has(id));

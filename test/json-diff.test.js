@@ -34,13 +34,24 @@ test('all-before and all-after reconstruct their respective documents',()=>{
     const model=compare(left,right);
     assert.deepEqual(J.merge(model,chooseAll(model,'before')),left);
     assert.deepEqual(J.merge(model,chooseAll(model,'after')),right);
+    assert.deepEqual(J.merge(model,new Map()),left);
   }
 });
-test('rejects unresolved decisions and preserves null, absent fields and nested wrappers',()=>{
+test('defaults unresolved decisions to before and preserves null, absent fields and nested wrappers',()=>{
   const model=compare({rubric:{criteria:[{id:'a',value:null}],extra:true},source:{x:2}}, {rubric:{criteria:[{id:'a',enabled:false}]},source:{x:3}});
-  assert.throws(()=>J.merge(model,new Map()),/every change/);
+  assert.deepEqual(J.merge(model,new Map()),model.before.data);
+  const choices=new Map([[model.changes.find(r=>r.key==='enabled').id,'after']]);
+  assert.deepEqual(J.merge(model,choices),{rubric:{criteria:[{id:'a',value:null,enabled:false}],extra:true},source:{x:2}});
   assert.deepEqual(J.merge(model,chooseAll(model,'after')),model.after.data);
   assert.deepEqual(J.merge(model,chooseAll(model,'before')),model.before.data);
+});
+test('partial merge keeps unapproved removals, additions, order and metadata at Before',()=>{
+  const model=compare(a,b);
+  const title=model.changes.find(r=>r.key==='title');
+  const question=model.changes.find(r=>r.key==='questionText');
+  const choices=new Map([[title.id,'after'],[question.id,J.customChoice(question,'Custom question')]]);
+  assert.deepEqual(J.merge(model,choices),{...a,criteria:[{...a.criteria[0],title:b.criteria.at(-1).title,questionText:'Custom question'},...a.criteria.slice(1)]});
+  assert.equal(choices.size,2);
 });
 test('object key ordering does not create false changes, but rating order does',()=>{
   const model=compare([{id:'a',data:{x:1,y:2},answerOptions:[1,2]}],[{id:'a',data:{y:2,x:1},answerOptions:[2,1]}]);

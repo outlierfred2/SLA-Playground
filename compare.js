@@ -130,10 +130,12 @@ function updateProgress() {
   const total=model?.changes.length||0, resolved=model?.changes.filter(r=>comparison.choices.has(r.id)).length||0;
   const custom=[...comparison.choices.values()].filter(J.isCustom).length;
   $("diff-progress").textContent=resolved+" of "+total+" changes resolved"+(custom?" · "+custom+" custom "+(custom===1?"edit":"edits"):"");
+  $("diff-export-default").hidden=resolved===total;
+  $("diff-export-default").textContent="Unresolved changes keep Before on export.";
   const groups=model?.groups||[];
   const count=kind=>groups.filter(g=>g.kind===kind).length;
   $("diff-summary").textContent=count("added")+" added · "+count("removed")+" removed · "+groups.filter(g=>g.kind==="criterion"&&g.rows.some(r=>r.changed)).length+" modified criteria";
-  $("merge-download").disabled=$("merge-csv-download").disabled=comparison.stale||!model||resolved!==total;
+  $("merge-download").disabled=$("merge-csv-download").disabled=comparison.stale||!model;
   $("clear-choices").disabled=!comparison.choices.size;
   $("keep-all-before").disabled=$("keep-all-after").disabled=!total;
 }
@@ -227,17 +229,17 @@ function renderDiffRow(r) {
     const bar=el("div","diff-pane-bar");
     const sideName=side==="before"?"Before":"After";
     bar.append(el("span","pane-label",missing?sideName+" · not present":sideName));
-    if(r.changed||custom){
-      const keep=button(selected===side?"✓ Keeping "+side:("Keep "+side),"small keep-button",()=>selectChoices([r],side));
-      keep.setAttribute("aria-pressed",String(selected===side));
-      keep.setAttribute("aria-label","Keep "+side+" for "+fieldLabel(r.label));
-      bar.append(keep);
-    }
     if(side==="after"&&!(r.key===undefined&&r.label==="Order of shared criteria")){
       const edit=button(custom?"Edit custom result":missing?"Edit from before":"Edit after","small custom-edit-button",()=>openCustomEditor(r));
       edit.setAttribute("aria-label","Edit result for "+fieldLabel(r.label));
       edit.dataset.focusKey=JSON.stringify([r.id,"edit"]);
       bar.append(edit);
+    }
+    if(r.changed||custom){
+      const keep=button(selected===side?"✓ Keeping "+side:("Keep "+side),"small keep-button",()=>selectChoices([r],side));
+      keep.setAttribute("aria-pressed",String(selected===side));
+      keep.setAttribute("aria-label","Keep "+side+" for "+fieldLabel(r.label));
+      bar.append(keep);
     }
     pane.append(bar);
     const content=el("div","diff-value"+(missing?" missing":""));

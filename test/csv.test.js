@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const C = require('../csv.js');
+const J = require('../json-diff.js');
 
 const fixture = [
   C.HEADERS,
@@ -52,6 +53,31 @@ test('blank rubric is valid',()=>{
   const doc=C.emptyRubric();
   assert.equal(doc.groups.length,0);
   assert.deepEqual(C.readRubric(C.writeRubric(doc)).headers,C.HEADERS);
+});
+test('merged JSON exports approved values as SLA CSV with continuation rows',()=>{
+  const original={id:'a',title:'Old',questionText:'Original',questionDescription:'Text, with "quotes"\nand newlines',required:false,useAllSteps:false,steps:[{id:'step-1'},'step-2'],useAllErrorCategories:false,errorCategories:['[Fail - A]','[Non-Fail - B]'],rubricFailureType:'',answerOptions:[{text:'Original rating',score:5,requiresJustification:false}]};
+  const updated={...original,title:'New',questionText:'Updated',answerOptions:[{text:'Fail, "quoted"\nreason',score:0,requiresJustification:true},{text:'Pass',score:5,requiresJustification:false}]};
+  const before={rubric:{criteria:[original,{id:'removed',title:'Remove'}]},source:'before'};
+  const after={rubric:{criteria:[{id:'added',title:'Add',answerOptions:[]},updated]},source:'after'};
+  const model=J.compare(J.parse(JSON.stringify(before)),J.parse(JSON.stringify(after)));
+  const choices=new Map(model.changes.map(r=>[r.id,r.key==='title'?'before':'after']));
+  const merged=J.merge(model,choices);
+  const exported=C.readRubric(C.writeRubric(C.fromJSON(merged)));
+  assert.deepEqual(exported.headers,C.HEADERS);
+  assert.deepEqual(exported.groups.map(g=>g.rows[0][0]),['added','a']);
+  assert.deepEqual(exported.groups[1].rows,[
+    ['a','Old','Updated',original.questionDescription,'false','false','step-1; step-2','false','[Fail - A]; [Non-Fail - B]','','Fail, "quoted"\nreason','0','true'],
+    ['','','','','','','','','','','Pass','5','false']
+  ]);
+  assert.deepEqual(exported.groups[0].rows,[['added','Add',...Array(11).fill('')]]);
+  for(const shape of [merged.rubric.criteria,merged.rubric,merged]) assert.deepEqual(C.fromJSON(shape).groups,exported.groups);
+});
+test('JSON conversion handles empty rubrics, direct step IDs and rejects malformed values',()=>{
+  assert.equal(C.fromJSON([]).groups.length,0);
+  assert.equal(C.fromJSON([{id:'a',stepIds:['x','y']}]).groups[0].rows[0][6],'x; y');
+  assert.throws(()=>C.fromJSON([{id:'a'},{id:'a'}]),/unique/);
+  assert.throws(()=>C.fromJSON([{id:'a',errorCategories:[{}]}]),/errorCategories/);
+  assert.throws(()=>C.fromJSON([{id:'a',answerOptions:{}}]),/array/);
 });
 if(process.env.SLA_TEST_CSV) test('supplied rubric: unchanged and edited round-trip',()=>{
   const text=fs.readFileSync(process.env.SLA_TEST_CSV,'utf8');

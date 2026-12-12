@@ -3,19 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A local, lightweight rubric editor and JSON comparison tool.">
+  <meta name="description" content="A local, lightweight rubric editor, JSON comparison and CSV converter.">
   <title>SLA Playground</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="csv.js" defer></script>
   <script src="json-diff.js" defer></script>
+  <script src="rubric-converter.js" defer></script>
   <script src="app.js" defer></script>
   <script src="compare.js" defer></script>
+  <script src="converter.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-icon" aria-hidden="true">S</span><div><h1>SLA Playground</h1><span class="subtitle">Rubric editor</span></div></div>
-    <div class="actions"><input type="file" id="file" accept=".csv,text/csv" hidden><button id="open">Import CSV</button><button id="compare-mode">Compare JSON</button><button id="csv-mode" hidden>CSV editor</button><button id="download" class="primary" disabled>Export CSV ↓</button><button id="merge-download" class="primary" hidden disabled>Export merged JSON ↓</button></div>
+    <div class="actions"><input type="file" id="file" accept=".csv,text/csv" hidden><button id="open">Import CSV</button><button id="compare-mode">Compare JSON</button><button id="converter-mode">JSON ↔ CSV Converter</button><button id="csv-mode" hidden>CSV editor</button><button id="download" class="primary" disabled>Export CSV ↓</button><button id="merge-download" class="primary" hidden disabled>Export merged JSON ↓</button><button id="merge-csv-download" class="primary" title="Export SLA CSV columns; use JSON to retain JSON-only metadata" hidden disabled>Export merged CSV ↓</button></div>
   </header>
   <main>
     <section id="welcome" class="welcome">
@@ -25,6 +27,7 @@
       <button id="choose" class="primary">Choose CSV file</button>
       <button id="new" class="quiet">Start a blank rubric</button>
       <button id="compare-welcome">Compare before &amp; after JSON</button>
+      <button id="converter-welcome">Convert JSON ↔ CSV</button>
       <small>Files are processed locally in your browser.</small>
     </section>
     <section id="workspace" hidden>
@@ -41,25 +44,28 @@
       <div id="empty" class="empty" hidden>No matching criteria. Try another search or add a criterion.</div>
     </section>
     <section id="comparison" hidden>
-      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Upload or paste your before and after JSON, then choose which changes to keep.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
+      <div class="document-bar"><div><h2 class="compare-title">Compare rubrics</h2><p class="muted">Paste or drop JSON on either side. The comparison updates automatically.</p></div><button id="reset-comparison" hidden>New comparison</button></div>
       <div class="diff-columns upload-grid">
-        <section class="upload-card" aria-label="Before JSON">
-          <strong>Before</strong><span class="muted">Original rubric JSON</span>
-          <input id="before-file" type="file" accept=".json,application/json" aria-label="Upload before JSON">
-          <span class="paste-divider">or paste JSON</span>
-          <textarea id="before-paste" class="json-paste" rows="5" placeholder="Paste before JSON here…" aria-label="Paste before JSON" spellcheck="false"></textarea>
-          <button id="before-load-paste" class="small paste-load" type="button" disabled>Use pasted JSON</button>
-          <span id="before-name" class="file-label" role="status">No JSON loaded</span>
+        <section class="upload-card" id="before-card" aria-label="Before JSON">
+          <div class="json-input-heading"><div><strong>Before</strong><div class="muted">Original rubric JSON</div></div><button id="before-clear" class="small quiet" type="button" hidden>Clear</button></div>
+          <textarea id="before-paste" class="json-paste" rows="7" placeholder="Paste before JSON here, or drop a JSON file…" aria-label="Paste before JSON" aria-describedby="before-name" spellcheck="false"></textarea>
+          <div class="json-input-footer">
+            <span id="before-name" class="file-label" role="status">Waiting for JSON</span>
+            <input id="before-file" type="file" accept=".json,application/json" aria-label="Upload before JSON" hidden>
+            <button id="before-upload" class="small" type="button">Upload JSON</button>
+          </div>
         </section>
-        <section class="upload-card" aria-label="After JSON">
-          <strong>After</strong><span class="muted">Updated rubric JSON</span>
-          <input id="after-file" type="file" accept=".json,application/json" aria-label="Upload after JSON">
-          <span class="paste-divider">or paste JSON</span>
-          <textarea id="after-paste" class="json-paste" rows="5" placeholder="Paste after JSON here…" aria-label="Paste after JSON" spellcheck="false"></textarea>
-          <button id="after-load-paste" class="small paste-load" type="button" disabled>Use pasted JSON</button>
-          <span id="after-name" class="file-label" role="status">No JSON loaded</span>
+        <section class="upload-card" id="after-card" aria-label="After JSON">
+          <div class="json-input-heading"><div><strong>After</strong><div class="muted">Updated rubric JSON</div></div><button id="after-clear" class="small quiet" type="button" hidden>Clear</button></div>
+          <textarea id="after-paste" class="json-paste" rows="7" placeholder="Paste after JSON here, or drop a JSON file…" aria-label="Paste after JSON" aria-describedby="after-name" spellcheck="false"></textarea>
+          <div class="json-input-footer">
+            <span id="after-name" class="file-label" role="status">Waiting for JSON</span>
+            <input id="after-file" type="file" accept=".json,application/json" aria-label="Upload after JSON" hidden>
+            <button id="after-upload" class="small" type="button">Upload JSON</button>
+          </div>
         </section>
       </div>
+      <div id="comparison-notice" class="comparison-notice" role="status" hidden></div>
       <div id="diff-review" hidden>
         <div class="diff-toolbar">
           <div><strong id="diff-progress" role="status"></strong><div id="diff-summary" class="muted"></div></div>
@@ -74,6 +80,34 @@
         <div id="diff-cards" class="cards"></div>
         <div id="diff-empty" class="empty" hidden></div>
       </div>
+    </section>
+    <section id="converter" hidden>
+      <div class="document-bar"><div><h2 class="compare-title">JSON to CSV Converter</h2><p class="muted">Convert SLA rubrics in either direction. Paste, upload, or drop a file to get started.</p></div></div>
+      <div class="converter-directions" role="group" aria-label="Conversion direction">
+        <button id="json-to-csv" aria-pressed="true">JSON → CSV</button>
+        <button id="csv-to-json" aria-pressed="false">CSV → JSON</button>
+      </div>
+      <div class="diff-columns upload-grid converter-grid">
+        <section class="upload-card" id="converter-input-card">
+          <div class="json-input-heading"><strong id="converter-input-label">Input JSON</strong><button id="converter-clear" class="small quiet" type="button">Clear</button></div>
+          <textarea id="converter-input" class="json-paste converter-text" placeholder="Paste JSON or drop a file here…" aria-labelledby="converter-input-label" aria-describedby="converter-status" spellcheck="false"></textarea>
+          <div class="json-input-footer">
+            <span id="converter-status" class="file-label" role="status">Waiting for JSON</span>
+            <input id="converter-file" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+            <button id="converter-upload" class="small" type="button">Upload file</button>
+          </div>
+        </section>
+        <section class="upload-card">
+          <div class="json-input-heading"><strong id="converter-output-label">Output CSV</strong><button id="converter-copy" class="small" type="button" disabled>Copy output</button></div>
+          <textarea id="converter-output" class="json-paste converter-text" readonly placeholder="Converted output appears here…" aria-labelledby="converter-output-label" spellcheck="false"></textarea>
+          <div class="json-input-footer"><span id="converter-result" class="file-label" role="status"></span><button id="converter-download" class="primary" type="button" disabled>Download CSV ↓</button></div>
+        </section>
+      </div>
+      <section id="converter-warnings" class="comparison-notice warning" role="status" hidden>
+        <strong>Some fields cannot be represented in the target format</strong>
+        <ul id="converter-warning-list"></ul>
+      </section>
+      <p class="muted">Uses the SLA CSV columns and continuation rows. JSON output restores rating error categories when they uniquely match the rating label. Files are converted locally in your browser.</p>
     </section>
     <div id="error" class="error" role="alert" hidden></div>
   </main>

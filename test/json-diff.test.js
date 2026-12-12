@@ -60,3 +60,12 @@ test('diff highlights edits without losing either side or highlighting unchanged
   assert.ok(left.some(p=>!p.changed&&p.text.includes('Tables: keep this text.')));
   assert.ok(right.some(p=>p.changed&&p.text.includes('new')));
 });
+test('keeps only decisions whose field and both values remain unchanged after editing either input',()=>{
+  const old=compare([{id:'a',title:'Old',questionText:'A'}],[{id:'a',title:'New',questionText:'B'}]);
+  const next=compare([{id:'a',extra:1,questionText:'A',title:'Old'}],[{id:'a',extra:2,questionText:'C',title:'New'}]);
+  const kept=J.carryChoices(old,next,chooseAll(old,'after'));
+  assert.equal(kept.size,1);
+  assert.equal(kept.get(next.changes.find(r=>r.key==='title').id),'after');
+  assert.equal(kept.has(next.changes.find(r=>r.key==='questionText').id),false);
+  assert.equal(kept.has(next.changes.find(r=>r.key==='extra').id),false);
+});

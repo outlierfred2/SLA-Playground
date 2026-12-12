@@ -150,6 +150,11 @@ function render() {
     card.append(header); editing?editor(g,card):preview(g,card); cards.append(card);
   }
 }
+function downloadText(text,name,format) {
+  const url=URL.createObjectURL(new Blob([text],{type:(format==="csv"?"text/csv":"application/json")+";charset=utf-8"}));
+  const link=el("a");link.href=url;link.download=name;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function exportFile() {
   try {
     const ids=new Set();
@@ -160,9 +165,7 @@ function exportFile() {
     }
     const text=C.writeRubric(state.doc);
     C.readRubric(text); // Verify the generated CSV is structurally valid before download.
-    const url=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
-    const link=el("a");link.href=url;link.download=state.name.replace(/\.csv$/i,"")+"-edited.csv";
-    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadText(text,state.name.replace(/\.csv$/i,"")+"-edited.csv","csv");
     state.saved=snapshot();summary();error("");
   } catch(e) {error("Could not export CSV: "+e.message);}
 }
@@ -179,7 +182,7 @@ $("expand").onclick=()=>{
   for(const g of visible)collapse?state.editing.delete(g):state.editing.add(g);
   render();
 };
-document.addEventListener("dragover",e=>{if($("comparison").hidden && e.dataTransfer.types.includes("Files")){e.preventDefault();$("welcome").classList.add("dragging");}});
+document.addEventListener("dragover",e=>{if($("comparison").hidden && $("converter").hidden && e.dataTransfer.types.includes("Files")){e.preventDefault();$("welcome").classList.add("dragging");}});
 document.addEventListener("dragleave",e=>{if(!e.relatedTarget)$("welcome").classList.remove("dragging");});
-document.addEventListener("drop",e=>{if(!$("comparison").hidden){if(e.dataTransfer.files.length)e.preventDefault();return;}if(e.dataTransfer.files.length){e.preventDefault();$("welcome").classList.remove("dragging");importFile(e.dataTransfer.files[0]);}});
+document.addEventListener("drop",e=>{if(!$("comparison").hidden||!$("converter").hidden){if(e.dataTransfer.files.length)e.preventDefault();return;}if(e.dataTransfer.files.length){e.preventDefault();$("welcome").classList.remove("dragging");importFile(e.dataTransfer.files[0]);}});
 window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});

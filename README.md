@@ -1,6 +1,6 @@
 # SLA Playground
 
-A zero-dependency, local-first rubric CSV editor and JSON comparison tool. Open `index.html` directly or serve the folder using any static web server (for example, `python3 -m http.server 8000`).
+A zero-dependency, local-first rubric CSV editor, JSON comparison tool, and two-way rubric converter. Open `index.html` directly or serve the folder using any static web server (for example, `python3 -m http.server 8000`).
 
 ## Usage
 
@@ -12,12 +12,19 @@ A zero-dependency, local-first rubric CSV editor and JSON comparison tool. Open 
 
 ## Compare JSON rubrics
 
-- Select **Compare JSON**, then upload or paste the before and after JSON (click **Use pasted JSON** for each pasted side). You can mix uploads and pasted input. Both must have the same structure: a criteria array, an object containing `criteria`, or an object containing `rubric.criteria`.
+- Select **Compare JSON**, then paste, drop, or upload the before and after JSON. The comparison updates automatically, with inline validation and unchanged merge decisions preserved when an input is updated. Both must have the same structure: a criteria array, an object containing `criteria`, or an object containing `rubric.criteria`.
 - Criteria are matched by unique string IDs, so moving a criterion does not turn it into a deletion and addition. Changes are highlighted side by side; unchanged fields are hidden by default.
 - Choose **Keep before** or **Keep after** for each changed field, including the complete rating-options array. Added or removed criteria are selected as a whole. Metadata and relative criterion order changes can also be resolved.
 - Use the per-criterion or global buttons to resolve multiple changes at once. The unresolved-only filter helps locate remaining decisions.
-- Export the merged JSON once every change is resolved. The original JSON structure and unmodified values are preserved; mixed selections follow the chosen shared criterion order, with retained additions/removals inserted near their original neighbors.
+- Export the merged JSON or CSV once every change is resolved. JSON retains the original structure and unmodified values; mixed selections follow the chosen shared criterion order, with retained additions/removals inserted near their original neighbors. CSV uses the SLA editor's standard headers and continuation rows, with semicolon-separated step IDs and error categories. Use JSON to retain fields without a corresponding CSV column.
 - Switch back to the CSV editor without losing comparison selections during the session. All files stay local.
+
+## Convert JSON and CSV
+
+- Select **JSON ↔ CSV Converter**, then choose a direction. Paste, upload, or drop a file; the output updates automatically and uploaded file extensions select the direction.
+- JSON input accepts a criteria array, `{criteria: [...]}`, or `{rubric: {criteria: [...]}}`. CSV output uses the editor's standard 13 columns, with one row per rating option and blank criterion fields on continuation rows.
+- CSV input produces `{criteria: [...]}` JSON with nested rating options, numeric scores, boolean flags, and arrays for semicolon-separated step IDs and error categories.
+- Copy or download the output. Each direction retains its draft while you switch modes. Unsupported metadata is flagged with a warning. Rating error categories are reconstructed only when the leading rating label uniquely matches a criterion error category; ambiguous or unrepresentable assignments are flagged. The standard CSV cannot preserve every JSON field; keep the original JSON for a complete record.
 
 ## GitHub Pages
 
@@ -25,4 +32,4 @@ Push this folder to a GitHub repository. In the repository settings, under **Pag
 
 ## Tests
 
-Run `node --test` for the CSV and JSON comparison model tests. To test a particular rubric file, run `node --test` with the `SLA_TEST_CSV` environment variable pointing to that file.
+Run `node --test` for the CSV, JSON comparison, and conversion tests. To test a particular rubric file, run `node --test` with the `SLA_TEST_CSV` environment variable pointing to that file.

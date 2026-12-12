@@ -66,6 +66,48 @@
     return (doc.bom ? "\uFEFF" : "") + [doc.headers,...doc.groups.flatMap(g => g.rows)].map(r => r.map(quote).join(",")).join(doc.newline) + (doc.trailingNewline ? doc.newline : "");
   }
   function blankRow(doc) { return doc.headers.map(() => ""); }
+  // Convert merged rubric JSON to the same column and continuation-row format
+  // used by the CSV editor. JSON-only metadata has no corresponding CSV column.
+  function fromJSON(data) {
+    const criteria = Array.isArray(data) ? data : data?.criteria ?? data?.rubric?.criteria;
+    if (!Array.isArray(criteria)) throw new Error("Expected a rubric criteria array.");
+    const doc = emptyRubric();
+    const ids = new Set();
+    const cell = (value, key) => {
+      if (value == null) return "";
+      if (!["string","number","boolean"].includes(typeof value)) throw new Error("Unsupported CSV value for " + key + ".");
+      return String(value);
+    };
+    const list = (value, key) => Array.isArray(value) ? value.map(entry => cell(entry, key)).join("; ") : cell(value, key);
+    for (const criterion of criteria) {
+      const id = criterion?.id;
+      if (typeof id !== "string" || !id.trim() || ids.has(id)) throw new Error("Each criterion must have a nonblank, unique ID.");
+      ids.add(id);
+      const first = blankRow(doc);
+      for (const key of HEADERS.filter(h => !h.startsWith("answerOption"))) {
+        let value = criterion[key];
+        if (key === "stepIds") {
+          value = criterion.stepIds ?? criterion.steps;
+          if (Array.isArray(value)) value = value.map(step => step && typeof step === "object" ? step.id ?? step.stepId ?? step : step);
+          first[doc.index[key]] = list(value, key);
+        } else if (key === "errorCategories") first[doc.index[key]] = list(value, key);
+        else first[doc.index[key]] = cell(value, key);
+      }
+      const rows = [first];
+      const options = criterion.answerOptions ?? [];
+      if (!Array.isArray(options)) throw new Error("Rating options must be an array for criterion " + id + ".");
+      for (const [i, option] of options.entries()) {
+        if (!option || typeof option !== "object" || Array.isArray(option)) throw new Error("Invalid rating option for criterion " + id + ".");
+        const row = i === 0 ? first : blankRow(doc);
+        row[doc.index.answerOptionText] = cell(option.text, "answerOptionText");
+        row[doc.index.answerOptionScore] = cell(option.score, "answerOptionScore");
+        row[doc.index.answerOptionRequiresJustification] = cell(option.requiresJustification, "answerOptionRequiresJustification");
+        if (i !== 0) rows.push(row);
+      }
+      doc.groups.push({rows});
+    }
+    return doc;
+  }
   function addCriterion(doc, id) {
     if (!id || doc.groups.some(g => g.rows[0][doc.index.id] === id)) throw new Error("A unique criterion ID is required.");
     const row = blankRow(doc);
@@ -89,7 +131,7 @@
     }
     group.rows.splice(i,1);
   }
-  const api = {HEADERS,parseCSV,readRubric,writeRubric,emptyRubric,addCriterion,addOption,removeOption};
+  const api = {HEADERS,parseCSV,readRubric,writeRubric,emptyRubric,fromJSON,addCriterion,addOption,removeOption};
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.RubricCSV = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

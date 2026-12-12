@@ -30,7 +30,7 @@
     if (before.shape !== after.shape) throw new Error("The two files must use the same JSON rubric structure.");
     const groups = [];
     const addGroup = (group) => {
-      group.rows.forEach((r,i)=>{r.changed=!equal(r.before,r.after);r.id=JSON.stringify([group.kind,group.id,i]);});
+      group.rows.forEach(r=>{r.changed=!equal(r.before,r.after);r.id=JSON.stringify([group.kind,group.id,r.key??r.label]);});
       groups.push(group);
     };
     if(before.shape==="rubric") addGroup({kind:"outer",id:"outer",title:"Document metadata",rows:fields(before.data,after.data,["rubric"])});
@@ -44,6 +44,14 @@
       addGroup({kind,id,title:b?.title||a?.title||id,rows:a&&b?fields(a,b,["id"]):[{label:"Entire criterion",before:a??MISSING,after:b??MISSING}]});
     }
     return {before,after,groups,changes:groups.flatMap(g=>g.rows.filter(r=>r.changed))};
+  }
+  // Preserve a decision only if it still applies to the same field and identical pair of values.
+  function carryChoices(previous,next,choices) {
+    const old=new Map((previous?.changes||[]).map(r=>[r.id,r]));
+    return new Map(next.changes.filter(r=>{
+      const prior=old.get(r.id);
+      return prior&&choices.has(r.id)&&equal(prior.before,r.before)&&equal(prior.after,r.after);
+    }).map(r=>[r.id,choices.get(r.id)]));
   }
   function merge(model,choices) {
     if(model.changes.some(r=>!["before","after"].includes(choices.get(r.id)))) throw new Error("Choose a side for every change before exporting.");
@@ -96,6 +104,6 @@
     }
     return [left,right];
   }
-  const api={MISSING,parse,compare,merge,display,diffText};
+  const api={MISSING,parse,compare,carryChoices,merge,display,diffText};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.RubricJSONDiff=api;
 })(globalThis);
